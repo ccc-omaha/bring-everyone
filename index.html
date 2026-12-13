@@ -95,6 +95,12 @@ header{position:absolute;top:0;left:0;right:0;z-index:5}
 .conversation p{max-width:560px;color:#CBDCF0;margin-bottom:26px}
 .conversation audio{width:100%;max-width:560px;display:block}
 .conv-note{font-size:14px;color:#8FA6C8;margin-top:14px}
+.conversation .conv-resume{font-size:15px;color:#CBDCF0;margin:0 0 12px;max-width:560px}
+.conv-resume[hidden]{display:none}
+.conv-resume strong{color:#fff;font-weight:700}
+.conv-resume button{background:none;border:0;padding:0 0 1px;margin-left:10px;font:inherit;font-weight:700;color:var(--sky);border-bottom:2px solid currentColor;cursor:pointer}
+.conv-resume button:hover{color:#fff}
+.conv-resume button:focus-visible{outline:3px solid var(--sky);outline-offset:4px;border-radius:2px}
 
 /* ---------- About ---------- */
 .about{padding:100px 0;background:var(--paper)}
@@ -143,7 +149,7 @@ footer a:hover{color:#fff}
   .premise-grid,.about-grid{grid-template-columns:1fr;gap:40px}
   .conv-grid{grid-template-columns:1fr;text-align:center}
   .conv-circle{margin:0 auto}
-  .conversation p,.conversation audio{margin-left:auto;margin-right:auto}
+  .conversation p,.conversation audio,.conv-resume{margin-left:auto;margin-right:auto}
 }
 </style>
 </head>
@@ -227,7 +233,7 @@ footer a:hover{color:#fff}
       <div class="reveal">
         <h2>Hear the conversation <span>from the book.</span></h2>
         <p>In the book, Mark points to one real conversation with a friend who didn't believe. This is it. Unscripted and unedited. Listen to what a natural spiritual conversation actually sounds like.</p>
-        <!-- Replace src with the hosted mp3 URL -->
+        <p class="conv-resume" id="convResume" aria-live="polite" hidden>Welcome back. You'll pick up at <strong id="convResumeTime">0:00</strong>.<button type="button" id="convStartOver">Start over</button></p>
         <audio controls preload="none" id="convAudio" src="audio/a-real-conversation_web.mp3"></audio>
         <p class="conv-note">Roughly 90 minutes. Free to share with anyone.</p>
       </div>
@@ -284,6 +290,44 @@ convToggle.addEventListener('click',()=>{
 });
 convAudio.addEventListener('play',()=>{convToggle.classList.add('playing');convToggle.setAttribute('aria-label','Pause the conversation');});
 convAudio.addEventListener('pause',()=>{convToggle.classList.remove('playing');convToggle.setAttribute('aria-label','Play the conversation');});
+
+/* Remember the listener's place so the conversation picks up where they left off */
+(function(){
+  const KEY='bringeveryone-conversation-position';
+  const resumeBox=document.getElementById('convResume');
+  const resumeTime=document.getElementById('convResumeTime');
+  const startOver=document.getElementById('convStartOver');
+  const fmt=t=>{t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+sec:m+':'+sec;};
+  const read=()=>{try{return parseFloat(localStorage.getItem(KEY))||0;}catch(e){return 0;}};
+  const write=t=>{try{localStorage.setItem(KEY,String(Math.floor(t)));}catch(e){}};
+  const clear=()=>{try{localStorage.removeItem(KEY);}catch(e){}};
+
+  let pending=read();
+  if(pending<15){pending=0;}else{resumeTime.textContent=fmt(pending);resumeBox.hidden=false;}
+
+  const seekTo=t=>{
+    if(convAudio.readyState>=1){convAudio.currentTime=t;}
+    else{convAudio.addEventListener('loadedmetadata',()=>{convAudio.currentTime=t;},{once:true});}
+  };
+  convAudio.addEventListener('play',()=>{
+    if(pending){seekTo(pending);pending=0;resumeBox.hidden=true;}
+  });
+  startOver.addEventListener('click',()=>{
+    pending=0;clear();resumeBox.hidden=true;seekTo(0);convAudio.play();
+  });
+
+  let last=0;
+  const save=()=>{
+    const t=convAudio.currentTime,d=convAudio.duration;
+    if(!t)return;
+    if(d&&d-t<15){clear();}else{write(t);}
+  };
+  convAudio.addEventListener('timeupdate',()=>{const now=Date.now();if(now-last>4000){last=now;save();}});
+  convAudio.addEventListener('pause',save);
+  convAudio.addEventListener('ended',clear);
+  window.addEventListener('pagehide',save);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save();});
+})();
 
 const els=document.querySelectorAll('.reveal');
 if('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
